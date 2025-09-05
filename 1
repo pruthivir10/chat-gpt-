@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ChatGPT Code Editor</title>
+
+<!-- CodeMirror 5 (CDN) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/xml/xml.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/css/css.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/htmlmixed/htmlmixed.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closetag.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/closebrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
+
+<style>
+  :root{
+    --bg:#0f172a;
+    --panel:#0b1220;
+    --card:#0b1328;
+    --muted:#9aa4b2;
+    --text:#e5e7eb;
+    --accent:#4f46e5;
+    --accent-2:#22d3ee;
+    --danger:#ef4444;
+    --ok:#22c55e;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:linear-gradient(180deg,#0b1020,#0a0f1a 45%, #0b1020);
+    color:var(--text);
+    font:14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+  }
+  .app{
+    height:100%;
+    display:grid;
+    grid-template-rows:56px 1fr;
+  }
+  .topbar{
+    display:flex;align-items:center;gap:14px;
+    padding:10px 16px;border-bottom:1px solid #1f2937;background:#0b1020;
+  }
+  .logo{
+    display:flex;align-items:center;gap:10px;font-weight:700;
+    letter-spacing:.3px;
+  }
+  .logo-badge{
+    width:28px;height:28px;border-radius:8px;
+    background:linear-gradient(135deg,var(--accent),var(--accent-2));
+    display:grid;place-items:center;font-weight:900;color:white;
+  }
+  .top-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .btn{
+    padding:8px 12px;border:1px solid #23314a;border-radius:10px;
+    background:#0b1328;color:var(--text);cursor:pointer;
+    transition:.15s transform, .15s opacity;
+  }
+  .btn:hover{transform:translateY(-1px)}
+  .btn.primary{border-color:transparent;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#0b1020;font-weight:700}
+  .btn.ghost{background:#0b1028}
+  .btn.danger{border-color:#3b1e24;background:#1a0e11;color:#fecaca}
+  .layout{
+    height:100%;
+    display:grid;
+    grid-template-columns: minmax(580px,1.2fr) minmax(380px,0.8fr);
+  }
+  .left{
+    display:grid;grid-template-rows: 46px 1fr 40%;
+    border-right:1px solid #1f2937;
+  }
+  .editor-tabs{
+    display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid #1f2937;background:#0b1020;
+  }
+  .tab{
+    padding:8px 12px;border-radius:10px;cursor:pointer;
+    background:#0b1328;border:1px solid #23314a;color:var(--muted)
+  }
+  .tab.active{background:#141c37;color:#fff;border-color:#2b3b5a}
+  .editors{position:relative}
+  .editor-pane{position:absolute;inset:0;display:none}
+  .editor-pane.active{display:block}
+  .CodeMirror{height:100%;background:#0a0f1a;color:#e5e7eb}
+  .right{
+    display:grid;grid-template-rows: 52% 48%;
+  }
+  .preview, .chat{
+    border-left:1px solid #1f2937;
+    background:#070b14;
+  }
+  .preview-header,.chat-header{
+    display:flex;align-items:center;gap:8px;justify-content:space-between;
+    padding:8px 12px;border-bottom:1px solid #1f2937;background:#0b1020
+  }
+  .iframe-wrap{height:calc(100% - 46px);padding:10px}
+  iframe{width:100%;height:100%;border:0;background:#fff;border-radius:12px}
+  .chat-body{height:calc(100% - 46px);display:flex;flex-direction:column}
+  .msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+  .msg{
+    max-width:85%;padding:10px 12px;border-radius:12px;
+    white-space:pre-wrap;line-height:1.35
+  }
+  .msg.user{align-self:flex-end;background:#172554;border:1px solid #233072}
+  .msg.ai{align-self:flex-start;background:#0e1726;border:1px solid #23314a}
+  .chat-input{
+    display:flex;gap:8px;padding:10px;border-top:1px solid #1f2937;background:#0b1020
+  }
+  .chat-input textarea{
+    flex:1;resize:vertical;max-height:120px;min-height:38px;
+    border:1px solid #23314a;border-radius:10px;background:#0b1328;color:#e5e7eb;padding:8px 10px
+  }
+  .hint{color:var(--muted);font-size:12px}
+  .dropzone{
+    position:fixed;inset:0;display:none;place-items:center;background:rgba(36,58,94,.4);backdrop-filter:blur(2px);
+  }
+  .dropzone.active{display:grid}
+  .drop-card{
+    padding:22px 26px;border:2px dashed #86efac;border-radius:16px;background:#06111d;color:#eafff1
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="logo">
+      <div class="logo-badge">⌘</div>
+      ChatGPT Code Editor
+      <span class="hint">— HTML • CSS • JS with AI sidekick</span>
+    </div>
+    <div class="top-actions">
+      <input id="filePicker" type="file" accept=".html,.css,.js,.txt" multiple hidden />
+      <button class="btn" id="openBtn">Open files</button>
+      <button class="btn" id="copyBtn">Copy current</button>
+      <button class="btn" id="downloadBtn">Download project</button>
+      <button class="btn primary" id="runBtn">Run ▶</button>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT: Editors -->
+    <div class="left">
+      <div class="editor-tabs">
+        <button class="tab active" data-tab="html">index.html</button>
+        <button class="tab" data-tab="css">style.css</button>
+        <button class="tab" data-tab="js">app.js</button>
+      </div>
+
+      <div class="editors">
+        <div class="editor-pane active" id="pane-html"><textarea id="editor-html"></textarea></div>
+        <div class="editor-pane" id="pane-css"><textarea id="editor-css"></textarea></div>
+        <div class="editor-pane" id="pane-js"><textarea id="editor-js"></textarea></div>
+      </div>
+
+      <div class="preview">
+        <div class="preview-header">
+          <div>Live Preview</div>
+          <div class="hint">Auto-updates as you type</div>
+        </div>
+        <div class="iframe-wrap">
+          <iframe id="preview"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Chat -->
+    <div class="right">
+      <div class="chat">
+        <div class="chat-header">
+          <div>🤖 AI Assistant</div>
+          <div class="hint">Ask about current file or project</div>
+        </div>
+        <div class="chat-body">
+          <div class="msgs" id="msgs"></div>
+          <div class="chat-input">
+            <textarea id="prompt" placeholder="Ask: 'Improve my form validation' or 'Explain this function'"></textarea>
+            <button class="btn" id="askBtn">Ask</button>
+            <button class="btn" id="insertBtn" title="Insert last AI reply into editor">Insert</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="preview">
+        <div class="preview-header">
+          <div>Tips</div>
+          <div class="hint">Drag & drop files anywhere</div>
+        </div>
+        <div class="iframe-wrap" style="padding:14px;color:#d1d5db">
+          <ul>
+            <li>Switch tabs to edit <strong>HTML/CSS/JS</strong>.</li>
+            <li><strong>Run</strong> compiles into the preview iframe.</li>
+            <li>Use the AI panel to generate snippets or explanations.</li>
+            <li><strong>Download project</strong> saves a ZIP-like folder as one HTML file embedding your CSS/JS.</li>
+          </ul>
+          <p class="hint">Note: The AI call is a stub. Wire it to your backend in <code>callAI()</code>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Drag & drop overlay -->
+<div class="dropzone" id="dropzone">
+  <div class="drop-card">Drop files to load into the editor</div>
+</div>
+
+<script>
+  // --- CodeMirror editors ---
+  const cmOpts = (mode)=>({
+    mode,
+    theme:'material-darker',
+    lineNumbers:true,
+    styleActiveLine:true,
+    autoCloseTags:true,
+    autoCloseBrackets:true,
+    tabSize:2, indentUnit:2, indentWithTabs:false
+  });
+
+  const cmHTML = CodeMirror.fromTextArea(document.getElementById('editor-html'), cmOpts('htmlmixed'));
+  const cmCSS  = CodeMirror.fromTextArea(document.getElementById('editor-css'),  cmOpts('css'));
+  const cmJS   = CodeMirror.fromTextArea(document.getElementById('editor-js'),   cmOpts('javascript'));
+
+  // Starter content
+  const starter = {
+    html:`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Playground</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>Hello 👋</h1>
+    <p>Edit HTML, CSS, and JS. Click <strong>Run</strong> ▶</p>
+    <button id="btn">Click me</button>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>`,
+    css:`*{box-sizing:border-box}
+body{font-family:system-ui,Segoe UI,Roboto,Arial;background:#f4f6fb;margin:0}
+.wrap{max-width:760px;margin:60px auto;padding:24px;border-radius:16px;background:#fff;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+h1{margin:0 0 10px}
+button{padding:10px 14px;border:0;border-radius:10px;background:#4f46e5;color:#fff;cursor:pointer}
+button:hover{filter:brightness(1.08)}`,
+    js:`document.getElementById('btn').addEventListener('click',()=>{
+  alert('Hello from app.js!');
+});`
+  };
+
+  // Load from localStorage or set starter
+  function loadInitial(){
+    const saved = JSON.parse(localStorage.getItem('gpt-editor')||'{}');
+    cmHTML.setValue(saved.html ?? starter.html);
+    cmCSS.setValue(saved.css ?? starter.css);
+    cmJS.setValue(saved.js ?? starter.js);
+  }
+  loadInitial();
+
+  function saveAll(){
+    localStorage.setItem('gpt-editor', JSON.stringify({
+      html: cmHTML.getValue(),
+      css: cmCSS.getValue(),
+      js: cmJS.getValue()
+    }));
+  }
+  [cmHTML, cmCSS, cmJS].forEach(cm=> cm.on('change', ()=>{
+    saveAll(); compile(false);
+  }));
+
+  // Tab switching
+  const tabs = document.querySelectorAll('.tab');
+  const panes = {
+    html: document.getElementById('pane-html'),
+    css:  document.getElementById('pane-css'),
+    js:   document.getElementById('pane-js')
+  };
+  let currentTab = 'html';
+  tabs.forEach(t=>{
+    t.addEventListener('click', ()=>{
+      tabs.forEach(x=>x.classList.remove('active'));
+      t.classList.add('active');
+      Object.values(panes).forEach(p=>p.classList.remove('active'));
+      panes[t.dataset.tab].classList.add('active');
+      currentTab = t.dataset.tab;
+      setTimeout(()=> getCurrentCM().refresh(), 0);
+    });
+  });
+
+  function getCurrentCM(){
+    return currentTab==='html'?cmHTML : currentTab==='css'?cmCSS : cmJS;
+  }
+
+  // Compile & preview
+  const iframe = document.getElementById('preview');
+  function compile(forceFocus=true){
+    const html = cmHTML.getValue();
+    const css  = cmCSS.getValue();
+    const js   = cmJS.getValue();
+    const doc = `
+${html.replace('</head>', `<style>\n${css}\n</style>\n</head>`)}
+<script>
+try{
+${js}
+}catch(e){document.body.insertAdjacentHTML('beforeend','<pre style="color:red">'+e.toString().replace(/</g,'&lt;')+'</pre>')}
+<\/script>`;
+    const blob = new Blob([doc], {type:'text/html'});
+    iframe.src = URL.createObjectURL(blob);
+    if(forceFocus) iframe.focus();
+  }
+  compile(false);
+
+  // Buttons
+  document.getElementById('runBtn').onclick = ()=> compile();
+  document.getElementById('copyBtn').onclick = ()=>{
+    const cm = getCurrentCM();
+    navigator.clipboard.writeText(cm.getValue());
+    flash('Copied current file to clipboard');
+  };
+
+  // Download project as a single HTML (embeds CSS/JS)
+  document.getElementById('downloadBtn').onclick = ()=>{
+    const bundle = `
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<title>Export</title><style>${cmCSS.getValue()}</style></head>
+<body>${extractBody(cmHTML.getValue())}
+<script>${cmJS.getValue()}<\/script></body></html>`;
+    const url = URL.createObjectURL(new Blob([bundle], {type:'text/html'}));
+    const a = Object.assign(document.createElement('a'), {href:url, download:'project.html'});
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 500);
+  };
+  function extractBody(html){
+    const m = /<body[^>]*>([\\s\\S]*?)<\\/body>/i.exec(html);
+    return m ? m[1] : html;
+  }
+
+  // File open & drag-drop
+  const picker = document.getElementById('filePicker');
+  document.getElementById('openBtn').onclick = ()=> picker.click();
+  picker.onchange = (e)=> loadFiles(e.target.files);
+
+  const dropzone = document.getElementById('dropzone');
+  window.addEventListener('dragover', e=>{ e.preventDefault(); dropzone.classList.add('active'); });
+  window.addEventListener('dragleave', e=>{ if(e.target===document || e.target===dropzone) dropzone.classList.remove('active'); });
+  window.addEventListener('drop', e=>{
+    e.preventDefault(); dropzone.classList.remove('active');
+    if(e.dataTransfer?.files?.length) loadFiles(e.dataTransfer.files);
+  });
+
+  function loadFiles(fileList){
+    [...fileList].forEach(f=>{
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        const text = reader.result;
+        if(f.name.match(/\\.html?$/i)) { cmHTML.setValue(text); switchTab('html'); }
+        else if(f.name.match(/\\.css$/i)) { cmCSS.setValue(text); switchTab('css'); }
+        else if(f.name.match(/\\.m?js$/i)) { cmJS.setValue(text); switchTab('js'); }
+      };
+      reader.readAsText(f);
+    });
+  }
+  function switchTab(name){
+    document.querySelector(`.tab[data-tab="${name}"]`).click();
+  }
+
+  // --- Chat / AI integration ---
+  const msgs = document.getElementById('msgs');
+  const promptEl = document.getElementById('prompt');
+  let lastAIText = '';
+
+  document.getElementById('askBtn').onclick = async ()=>{
+    const prompt = promptEl.value.trim();
+    if(!prompt) return;
+    addMsg(prompt,'user');
+    promptEl.value='';
+    const context = {
+      activeFile: currentTab,
+      html: cmHTML.getValue(),
+      css: cmCSS.getValue(),
+      js: cmJS.getValue()
+    };
+    addMsg('Thinking…','ai'); // placeholder bubble
+    try{
+      const aiText = await callAI(prompt, context);
+      lastAIText = aiText;
+      replaceLastAIMsg(aiText);
+    }catch(err){
+      replaceLastAIMsg('⚠️ AI error: '+(err.message||err));
+    }
+  };
+
+  document.getElementById('insertBtn').onclick = ()=>{
+    if(!lastAIText) return flash('No AI reply to insert yet');
+    const cm = getCurrentCM();
+    cm.replaceSelection(lastAIText);
+    cm.focus();
+  };
+
+  function addMsg(text,role){
+    const el = document.createElement('div');
+    el.className = 'msg '+role;
+    el.textContent = text;
+    msgs.appendChild(el);
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+  function replaceLastAIMsg(text){
+    const els = [...document.querySelectorAll('.msg.ai')];
+    const el = els[els.length-1];
+    el.textContent = text;
+    msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  // 🔌 Plug your backend here
+  async function callAI(prompt, context){
+    // By default we simulate a response so this file works offline.
+    // Integrate your server (recommended) or a direct API call here.
+    // Example server POST (uncomment & implement your /api/ai route):
+    /*
+    const res = await fetch('/api/ai', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ prompt, context })
+    });
+    if(!res.ok) throw new Error('Server error');
+    const data = await res.json();
+    return data.text; // expected { text: "..." }
+    */
+    await sleep(900);
+    // Simple heuristic suggestion:
+    if(context.activeFile==='html' && !/<!DOCTYPE/i.test(context.html)){
+      return '<!DOCTYPE html>\\n' + context.html;
+    }
+    if(context.activeFile==='css' && !/reset/i.test(prompt.toLowerCase())){
+      return '/* Suggestion: consider a small reset */\\n*{box-sizing:border-box}body{margin:0}';
+    }
+    if(context.activeFile==='js' && /fetch/i.test(prompt.toLowerCase())){
+      return `// Fetch helper
+async function getJSON(url){
+  const res = await fetch(url);
+  if(!res.ok) throw new Error('HTTP '+res.status);
+  return await res.json();
+}`;
+    }
+    return '/* AI suggestion */\\n// Add accessibility, error handling, and comments for clarity.';
+  }
+  const sleep = (ms)=> new Promise(r=>setTimeout(r,ms));
+
+  // UX helpers
+  function flash(text){
+    const b = document.createElement('div');
+    b.textContent = text;
+    Object.assign(b.style,{
+      position:'fixed', right:'14px', bottom:'14px', padding:'10px 12px',
+      background:'#0b1328', border:'1px solid #23314a', color:'#e5e7eb',
+      borderRadius:'10px', zIndex:9999
+    });
+    document.body.appendChild(b);
+    setTimeout(()=> b.remove(), 1400);
+  }
+</script>
+</body>
+</html>
